@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Волна • Музыка</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:680px;background:#101118;color:#fafaff;font:16px system-ui;padding:32px 16px 230px}
+h1{letter-spacing:-1.6px;margin:6px 0 24px}b{color:#a7ffd8;letter-spacing:3px;font-size:12px}
+button,input{font:inherit;border:0;border-radius:16px;padding:13px;color:inherit;background:#232633;min-width:0}
+button{cursor:pointer}form,nav,article,footer div{display:flex;gap:8px;align-items:center;margin:10px 0}
+input,nav button,article button:first-child,footer span{flex:1}
+button.active,form button{background:#a7ffd8;color:#101118}
+article button:first-child{text-align:left;background:transparent;padding:6px;overflow-wrap:anywhere}
+article{border-bottom:1px solid #282934;padding-bottom:8px}
+small,p{display:block;color:#a6acc3;font-size:14px;margin:6px 0}
+footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,680px);padding:8px 16px calc(14px + env(safe-area-inset-bottom));background:#202232;border-radius:24px 24px 0 0}
+footer span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}audio{width:100%;height:44px}
+summary{cursor:pointer;color:#a7ffd8;padding:12px 0}details form{flex-wrap:wrap}details input{flex-basis:100%}
+</style>
+<b>▥　ВОЛНА</b><h1>Твоя музыка</h1>
+<nav><button id="online">Поиск</button><button id="mine">Мои аудио</button></nav>
+<form id="search"><input type="search" id="query" aria-label="Поиск" placeholder="Трек или исполнитель"><button>Найти</button></form>
+<details id="extra"><summary>Добавить по прямой ссылке</summary>
+<form id="add"><input required id="title" placeholder="Название трека"><input required type="url" id="url" placeholder="https://…/song.mp3"><button>В мои аудио</button></form></details>
+<p id="info" role="status"></p><main></main>
+<footer><div><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
+<audio controls playsinline></audio><p id="error" role="alert"></p></footer>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), audio=$('audio'), q=$('#query'), key='volna.list.1';
+let saved=[], results=[], queue=[], pos=0, local=false, serial=0, term='', notice='';
+try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch{$('#error').textContent='Хранилище недоступно'}
+function toggle(list,t){
+ return list.some(x=>x.id===t.id)?list.filter(x=>x.id!==t.id):[t,...list]
+}
+function select(list,s){
+ return list.filter(x=>(x.name+' '+x.artist).toLowerCase().includes(s.trim().toLowerCase()))
+}
+function save(list){
+ try{localStorage.setItem(key,JSON.stringify(list));saved=list;render();return true}
+ catch{$('#error').textContent='Не удалось сохранить список';return false}
+}
+function play(i){
+ if(!queue.length)return;
+ pos=(i+queue.length)%queue.length;
+ const t=queue[pos];
+ $('#current').textContent=t.name+' · '+t.artist;
+ $('#error').textContent='';
+ audio.src=t.src;
+ audio.play().catch(e=>{if(e.name!=='AbortError')$('#error').textContent='Нажми ▶ или выбери другой трек'});
+ if('mediaSession' in navigator && window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:t.artist});
+}
+audio.onerror=()=>$('#error').textContent='Источник не отдал аудио. Попробуй другой трек';
+audio.onended=()=>{if(pos+1<queue.length)play(pos+1)};
+$('#prev').onclick=()=>play(pos-1);
+$('#next').onclick=()=>play(pos+1);
+if('mediaSession' in navigator){
+ for(const [a,d] of [['nexttrack',1],['previoustrack',-1]])
+ try{navigator.mediaSession.setActionHandler(a,()=>play(pos+d))}catch{}
+}
+function render(){
+ $('#mine').textContent='Мои аудио · '+saved.length;
+ $('#mine').className=local?'active':'';
+ $('#online').className=local?'':'active';
+ const rows=local?select(saved,q.value):results;
+ $('#info').textContent=local?(rows.length?'Сохранено в этом браузере':saved.length?'Совпадений нет':'Нажми + у трека в поиске'):notice||'Ищи музыку в каталоге Audius';
+ const main=$('main');main.replaceChildren();
+ for(const [i,t] of rows.entries()){
+ const row=document.createElement('article'),btn=document.createElement('button'),sub=document.createElement('small'),plus=document.createElement('button');
+ btn.textContent='▶　'+t.name;sub.textContent=t.artist;btn.append(sub);
+ btn.onclick=()=>{queue=rows.slice();play(i)};
+ const has=saved.some(x=>x.id===t.id);
+ plus.textContent=has?'✓':'+';
+ plus.setAttribute('aria-label',(has?'Удалить ':'Добавить ')+t.name);
+ plus.onclick=()=>{if(!has||confirm('Убрать из «Моих аудио»?'))save(toggle(saved,t))};
+ row.append(btn,plus);main.append(row)
+ }
+}
+$('#mine').onclick=()=>{local=true;q.value='';render()};
+$('#online').onclick=()=>{local=false;q.value=term;render()};
+q.oninput=()=>{if(local)render()};
+const base='https://api.audius.co/v1/tracks/';
+function normalize(data){
+ return data.filter(t=>t.id&&t.title&&!t.is_stream_gated&&t.is_streamable!==false).map(t=>({
+ id:'au'+t.id,name:t.title,artist:(t.user?.name||'Артист')+' · Audius',src:base+encodeURIComponent(t.id)+'/stream?app_name=VolnaPlayer'
+ }))
+}
+$('#search').onsubmit=async e=>{
+ e.preventDefault();if(local)return render();
+ const id=++serial;term=q.value.trim();results=[];notice='';
+ if(!term)return render();
+ notice='Поиск…';render();
+ try{
+ const r=await fetch(base+'search?app_name=VolnaPlayer&limit=40&query='+encodeURIComponent(term),{signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw Error();
+ const data=await r.json();if(id!==serial)return;
+ results=normalize(data.data);notice=results.length?'Audius · '+results.length+' треков без отметки платного доступа':'Доступных треков не найдено';
+ }catch{if(id!==serial)return;notice='Audius недоступен. Повтори поиск позже или добавь прямую ссылку'}
+ render()
+};
+$('#add').onsubmit=e=>{
+ e.preventDefault();const src=$('#url').value.trim(),name=$('#title').value.trim();
+ if(!name||!src.startsWith('https://'))return alert('Укажи название и HTTPS-ссылку на аудиофайл');
+ if(save([{id:src,name,artist:'По ссылке',src},...saved.filter(x=>x.id!==src)])){
+ e.target.reset();$('#extra').open=false;$('#mine').click()
+ }
+};
+render()
+</script></html>
