@@ -30,7 +30,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050
 #lines{white-space:pre-wrap;overflow:auto;line-height:1.6;font-size:19px;overflow-wrap:anywhere;margin:14px 0}
 #closeWords{float:right}dialog header{line-height:44px}
 </style>
-<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.5</small></h1>
+<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.6</small></h1>
 <nav><button id="online">Поиск</button><button id="mine">Мои аудио</button><button id="recent">История</button></nav>
 <section hidden id="lists"><select id="group" aria-label="Плейлисты"></select> <button id="create">+ Плейлист</button> <button id="drop">Удалить</button></section>
 <details id="vkBox"><summary>Импорт из ВК</summary>
@@ -51,7 +51,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050
 <p id="gStatus" role="status"></p><a id="gSite" target="_blank" rel="noopener noreferrer">Открыть поиск Genius ↗</a>
 <p>▶ — найден источник. 🔎 — можно сохранить название или нажать на него для поиска аудио. ↗ — открыть Genius.</p>
 <section id="gRows" style="max-height:34dvh;overflow:auto"></section>
-<details><summary>Загрузить результаты Genius вручную</summary><p>Если браузер не получил каталог, открой <a id="gData" target="_blank" rel="noopener noreferrer">данные поиска</a> и сохрани ответ JSON в «Файлы». Выбери его ниже.</p><input type="file" id="gFile" accept=".json,application/json" style="width:100%"></details></details>
+<button id="gNext" hidden>Ещё песни Genius</button><details><summary>Загрузить результаты Genius вручную</summary><p>Если браузер не получил каталог, открой <a id="gData" target="_blank" rel="noopener noreferrer">данные поиска</a> и сохрани ответ JSON в «Файлы». Выбери его ниже.</p><input type="file" id="gFile" accept=".json,application/json" style="width:100%"></details></details>
 <details id="catalog" hidden><summary>Релизы в Apple Music ↗</summary><p>Внешние ссылки. Для прослушивания может понадобиться подписка. Кнопка «Искать» проверяет песню в каталогах «Волны».</p><section id="releases"></section></details><main></main><button hidden id="moreTracks">Искать ещё</button>
 <dialog id="words"><header><button id="closeWords">Закрыть</button>Текст · <a target="_blank" rel="noopener" href="https://lrclib.net/">LRCLIB</a> · <a id="gLyrics" target="_blank" rel="noopener noreferrer">Genius ↗</a></header><form id="findWords"><input id="lookup" aria-label="Исполнитель и название"><button>Найти</button></form><select id="versions" aria-label="Версия песни" hidden></select><section id="lines"></section></dialog><dialog id="video"><button id="dismiss">Закрыть</button><p id="caption"></p><section id="screen"></section><a target="_blank" rel="noopener" id="watch">Открыть на YouTube ↗</a></dialog><footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="lyrics">Текст</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><img id="mini" width="48" height="48" alt="" hidden><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
 <audio controls playsinline></audio><p id="error" role="alert"></p></footer>
@@ -193,8 +193,12 @@ function save(list){
 const videos=[
  ['Крик IV','4-2xJAk8zaU'],['Striploin!','hkli5BkDAek'],['Свитер Рубчинского & Раунд','wwvC_uYYI7U'],['Парк Шарлотты','I6Sb4lPprSg'],['RapElektroSchokk','HPyryMDoeFc']
 ].map(([name,yt])=>({name,yt,id:'yt:'+yt,artist:'SCHOKK · YouTube',pic:'https://i.ytimg.com/vi/'+yt+'/hqdefault.jpg'}));
+const albumSets=[["UbZ1fU-eHIE","Голод",[["Голод",0],["Кандагач",296],["Перекрестки feat. BES",405],["Шпана",605],["Бамберг",749],["НТМ",897],["Берлин feat. Leon Libre",1116],["Мизантроп",1427],["В те года feat. BES",1622],["Раунд",1815],["Свитер Рубчинского",1945],["Твоя жизнь",2072],["Amen",2206],["Понедельник",2330],["Собака на сцене feat. Say Mur",2491]]],["TNFqsm8mcOE","Disscography 1",[["Intro",0],["I Love My Hater",52],["Дессар пидарас",245],["Не рэппер",423],["Тупые вопросы",652],["Сон",799],["Radio Pr.",1023],["На колени, мортес",1136],["Каста",1254],["Осколки памяти",1431],["Ван Гог",1645],["Crunk",1865],["Два удара",2017],["Capo",2138],["Drago",2319],["Thug Life",2350],["Rap Deutschland",2415],["Ray Joker",2556],["Твоя маза",2756],["Максим",2875],["Rt",2949],["Ты моя",3191],["Палач",3360],["Порватый гандон",3559]]],["IEnBL8Bz00o","Disscography 2",[["Шокку нужен Beef",0],["99 Problems",252],["Mobbdeepshit",444],["Hater (feat. T1One)",551],["Skit",739],["Budulay",836],["Akwarium",1029],["Corpus",1227],["Denbitch",1442],["Psycho",1563],["Урок",1702],["Жертва",1947],["My Bitch",2144],["Суканиндендо",2298],["Не торопись (feat. Spez)",2589],["Жиды",2788],["Камон Бэйби",3029],["300",3112],["Бабанпидар",3217],["Баллада о бабае (feat. Trofim)",3390],["Банкир",3578],["Это не зависть",3843],["Похуй",4133],["Вова",4294],["Лохаммер",4451],["Солджа (feat. Ar - Side)",4516]]]];
+for(const [yt,album,tracks] of albumSets){
+ tracks.forEach(([name,start],index)=>videos.push({name,yt,album,start,end:tracks[index+1]?.[1],id:'yt:'+yt+':'+start,artist:'SCHOKK · '+album+' · YouTube',pic:'https://i.ytimg.com/vi/'+yt+'/hqdefault.jpg'}))
+}
 function videoMatches(terms){
- return videos.filter(t=>rank(t,terms)||terms.some(x=>['шокк','шок','shokk','дима бамберг'].includes(clean(x))))
+ return videos.filter(t=>rank(t,terms)||terms.some(x=>t.album&&clean(x)===clean(t.album))||terms.some(x=>['шокк','шок','shokk','дима бамберг'].includes(clean(x))))
 }
 $('#dismiss').onclick=()=>$('#video').close();
 $('#video').onclose=()=>$('#screen').replaceChildren();
@@ -203,9 +207,9 @@ function showVideo(t){
  audio.pause();const frame=document.createElement('iframe');
  frame.title=t.name;frame.width='100%';frame.height='215';frame.style.border='0';
  frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
- frame.src='https://www.youtube-nocookie.com/embed/'+t.yt+'?playsinline=1&autoplay=1';
+ frame.src='https://www.youtube-nocookie.com/embed/'+t.yt+'?playsinline=1&autoplay=1'+(Number.isInteger(t.start)?'&start='+t.start:'')+(Number.isInteger(t.end)?'&end='+t.end:'');
  $('#caption').textContent=t.artist+' · '+t.name;
- $('#watch').href='https://www.youtube.com/watch?v='+t.yt;
+ $('#watch').href='https://www.youtube.com/watch?v='+t.yt+(t.start?'&t='+t.start+'s':'');
  $('#screen').replaceChildren(frame);$('#video').showModal()
 }
 function play(i){
@@ -366,7 +370,7 @@ function ov(d){return d.results.filter(x=>safe(x.url)&&x.category==='music').map
 function jam(d){if(+d.headers?.code>0)throw Error('Jamendo');return d.results.filter(x=>safe(x.audio)).map(x=>({id:'ja'+x.id,name:x.name,artist:x.artist_name+' · Jamendo',src:x.audio,pic:safe(x.image),link:safe(x.shareurl)}))}
 
 
-let discovery=0;
+let discovery=0,genSeen=new Set();
 const geniusLink=s=>'https://genius.com/search?q='+encodeURIComponent(s);
 function trustedURL(s,art=false){
  try{const u=new URL(s);return u.protocol==='https:'&&(art?['images.genius.com','t2.genius.com','images.rapgenius.com']:['genius.com','www.genius.com']).includes(u.hostname)?u.href:''}catch{return ''}
@@ -385,16 +389,17 @@ function equalSong(x,y){
 function newSong(t){
  return {id:'meta:'+identity(t),artist:t.artist,name:t.name,album:t.album,pic:t.pic,link:t.link||geniusLink(t.artist+' '+t.name),vk:true}
 }
-async function discover(query,file){
+async function discover(query,file,num=1){
  const job=++discovery,box=$('#gRows'),status=$('#gStatus'),enc=encodeURIComponent(query);
  $('#gSite').href=geniusLink(query);
- const endpoint='https://genius.com/api/search/song?per_page=20&q='+enc;
+ const endpoint='https://genius.com/api/search/song?per_page=20&page='+num+'&q='+enc;
  $('#gData').href=endpoint;
- box.replaceChildren();status.textContent='Ищу песни…';
+ if(num===1){genSeen=new Set();box.replaceChildren()}
+ status.textContent='Ищу песни…';$('#gNext').hidden=true;
  let songs=[],fallback=false;
  try{songs=geniusSongs(file||await request(endpoint))}catch{}
  if(job!==discovery)return;
- if(!songs.length&&!file){
+ if(!songs.length&&!file&&num===1){
  fallback=true;
  try{
  const r=await fetch('https://lrclib.net/api/search?q='+enc,{headers:{'Lrclib-Client':'Volna v2.5 (https://github.com/cmart5561-jpg/volna)'},signal:AbortSignal.timeout(10000)});
@@ -402,9 +407,12 @@ async function discover(query,file){
  }catch{}
  }
  if(job!==discovery)return;
- const seen=new Set();
- songs=songs.filter(t=>{const k=identity(t);if(seen.has(k))return false;seen.add(k);return true}).slice(0,20);
- status.textContent=(fallback?'Genius не вернул данные. Резервный поиск LRCLIB · ':'Genius · ')+songs.length;
+ const seen=genSeen,raw=songs.length;
+ songs=songs.filter(t=>{const k=identity(t);if(seen.has(k))return false;seen.add(k);return true});
+ $('#gNext').hidden=!!file||fallback||!songs.length||raw<10;
+ $('#gNext').onclick=()=>discover(query,null,num+1);
+ status.textContent=(fallback?'Genius не вернул данные. Резервный поиск LRCLIB · ':'Названий Genius · ')+seen.size;
+ if(num>1&&!songs.length){status.textContent+=' · Больше результатов не получено';return}
  if(!songs.length){status.textContent+=file?' · Проверь формат файла':' · Открой поиск на Genius по ссылке ниже';return}
  const items=songs.map(t=>{
  const row=document.createElement('article'),label=document.createElement('button'),sub=document.createElement('small'),add=document.createElement('button'),link=document.createElement('a');
@@ -431,7 +439,7 @@ async function discover(query,file){
  draw('Проверяю запись…');
  return async()=>{
  const match=()=>[...saved,...results,...videos].find(x=>!x.vk&&equalSong(t,x));
- const cached=match();if(cached)return use(cached);
+ const cached=match();if(cached)return use(cached);if(file&&songs.length>50)return use(null);
  const k=encodeURIComponent(t.artist+' '+t.name);
  try{
  const data=await request(base+'search?app_name=VolnaPlayer&limit=10&query='+k);
@@ -488,7 +496,7 @@ async function searchPage(){
  const id=++serial;notice='';moreAllowed=false;
  if(!clean(term))return render();
  const terms=variations(term),str=encodeURIComponent(terms[0]);
- if(!page)results=videoMatches(terms).map(t=>({...t,score:11}));
+ if(!page)results=videoMatches(terms).map(t=>({...t,score:t.album?8:11}));
  const jobs=terms.map(k=>['Audius',base+'search?app_name=VolnaPlayer&limit=100&offset='+page*100+'&query='+encodeURIComponent(k),d=>normalize(d.data)]);
  jobs.push(['Openverse','https://api.openverse.org/v1/audio/?category=music&page_size=20&page='+(page+1)+'&q='+str,ov]);
  if(!page){
@@ -504,7 +512,7 @@ async function searchPage(){
  catch{errors.add(name)}
  if(id!==serial)return;
  results=[...found.values()].sort((a,b)=>b.score-a.score);
- if(pending===1)moreAllowed=more;notice=(--pending?'Ищу… ':results.length?'Аудио · '+results.filter(t=>!t.yt).length+' / YouTube · '+results.filter(t=>t.yt).length:'Совпадений нет')+(terms.length>1?' · также '+terms[0]:'')+(errors.size?' · Ошибка запроса: '+[...errors].join(', '):'');
+ if(pending===1)moreAllowed=more;notice=(--pending?'Ищу… ':results.length?'Аудио · '+results.filter(t=>!t.yt).length+' / Видео · '+results.filter(t=>t.yt&&!t.album).length+' / Главы YouTube · '+results.filter(t=>t.yt&&t.album).length:'Совпадений нет')+(errors.size?' · Ошибка запроса: '+[...errors].join(', '):'');
  render()
  }))
 };
