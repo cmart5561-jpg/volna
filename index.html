@@ -23,15 +23,21 @@ article button,footer button{padding:10px}article{gap:4px}a{color:#93ebcd}img{ob
 footer.big{height:100dvh;overflow:auto;padding-top:max(22px,env(safe-area-inset-top));border-radius:0;background:linear-gradient(#2a5051,#101118)}
 .big #art{display:block}.big span{white-space:normal;overflow-wrap:anywhere}
 #current{cursor:pointer}select{font:inherit;background:#262b38;color:white;border:0;padding:10px;border-radius:12px;max-width:100%}
+article button.coverTitle{flex:1;text-align:left;background:transparent;padding:5px;overflow-wrap:anywhere}
+.cover,#mini{flex:none;background:#354352}footer div:first-of-type button{font-size:14px;padding:10px 6px;flex:auto}#lyrics{color:#a7ffd8}.big #mini{display:none}
+dialog{background:#191c27;color:white;border:0;border-radius:22px;width:min(94vw,600px);padding:16px;max-height:85dvh}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050811bb}
+#lines{white-space:pre-wrap;overflow:auto;line-height:1.6;font-size:19px;overflow-wrap:anywhere;margin:14px 0}
+#closeWords{float:right}dialog header{line-height:44px}
 </style>
-<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.0</small></h1>
+<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.1</small></h1>
 <nav><button id="online">Поиск</button><button id="mine">Мои аудио</button><button id="recent">История</button></nav>
 <section hidden id="lists"><select id="group" aria-label="Плейлисты"></select> <button id="create">+ Плейлист</button> <button id="drop">Удалить</button></section>
 <form id="search"><input type="search" id="query" aria-label="Поиск" placeholder="Трек или исполнитель"><button>Найти</button></form>
 <details id="extra"><summary>Добавить по прямой ссылке</summary>
 <form id="add"><input required id="title" placeholder="Название трека"><input required type="url" id="url" placeholder="https://…/song.mp3"><button>В мои аудио</button></form><p>Дополнительно можно подключить Jamendo. Введи только публичный Client ID. Оставь пустым, чтобы отключить.</p><input id="jam" placeholder="Jamendo Client ID"><button id="apply">OK</button></details>
 <p id="info" role="status"></p><main></main>
-<footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
+<dialog id="words"><header><button id="closeWords">Закрыть</button>Текст · <a target="_blank" rel="noopener" href="https://lrclib.net/">LRCLIB</a></header><form id="findWords"><input id="lookup" aria-label="Исполнитель и название"><button>Найти</button></form><select id="versions" aria-label="Версия песни" hidden></select><section id="lines"></section></dialog><footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="lyrics">Текст</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><img id="mini" width="48" height="48" alt="" hidden><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
 <audio controls playsinline></audio><p id="error" role="alert"></p></footer>
 <script>
 'use strict';
@@ -65,7 +71,99 @@ $('#expand').onclick=$('#current').onclick=()=>{$('#expand').textContent=$('foot
 $('#mix').onclick=()=>{mix=!mix;$('#mix').className=mix?'active':''};
 $('#loop').onclick=()=>{repeat=(repeat+1)%3;$('#loop').textContent=['↻','↻ все','↻ 1'][repeat];$('#loop').className=repeat?'active':''};
 function advance(){play(mix&&queue.length>1?pos+1+Math.floor(Math.random()*(queue.length-1)):pos+1)}
-audio.onplaying=()=>{const t=queue[pos];if(t){recent=[t,...recent.filter(x=>x.id!==t.id)].slice(0,60);write('recent',recent);if(historyMode)render()}};
+audio.onplaying=()=>{lockInfo();const t=queue[pos];if(t){recent=[t,...recent.filter(x=>x.id!==t.id)].slice(0,60);write('recent',recent);if(historyMode)render()}};
+
+const artCache=new Map(),lrcCache=new Map();
+let active=null,artURL='',generation=0,lyricsJob=0;
+function tags(t){
+ const pair=t.name.split(/\s+[-–—]\s+/);
+ const artist=pair.length>1?pair.shift():t.artist.split(' · ')[0];
+ return {artist:artist==='По ссылке'?'':artist.trim(),title:pair.join(' - ').trim()};
+}
+function tile(t){
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const g=c.getContext('2d'),h=Array.from(t.name).reduce((a,b)=>(a*31+b.codePointAt(0))%360,0);
+ const grad=g.createLinearGradient(0,0,420,512);
+ grad.addColorStop(0,'hsl('+h+',65%,44%)');grad.addColorStop(1,'#101125');g.fillStyle=grad;g.fillRect(0,0,512,512);
+ g.strokeStyle='#ffffff88';g.lineWidth=3;
+ for(let i=0;i<24;i++){g.beginPath();g.arc(370,160,20+i*10,0,7);g.stroke()}
+ g.fillStyle='white';g.font='bold 30px system-ui';g.fillText('В О Л Н А',32,56);
+ g.font='bold 52px system-ui';g.fillText(tags(t).title.slice(0,30),32,407,448);
+ g.font='28px system-ui';g.fillText(tags(t).artist,32,461,448);
+ return c.toDataURL('image/jpeg',.88)
+}
+function artwork(x){return safe(x?.artwork?.['480x480'])||safe(x?.artwork?.['1000x1000'])||safe(x?.artwork?.['150x150'])||safe(x?.artwork?.url)}
+function resolveArt(t){
+ if(artCache.has(t.id))return artCache.get(t.id);
+ const work=(async()=>{
+ const options=[safe(t.pic)];
+ for(let i=0;i<2;i++){
+ if(i===1&&t.id.startsWith('au')){
+ try{options[1]=artwork((await request(base+encodeURIComponent(t.id.slice(2))+'?app_name=VolnaPlayer')).data)}catch{}
+ }
+ const url=options[i];if(!url)continue;
+ const ok=await new Promise(done=>{const im=new Image(),timer=setTimeout(()=>done(false),6500);
+ im.onload=()=>{clearTimeout(timer);done(true)};im.onerror=()=>{clearTimeout(timer);done(false)};im.src=url});
+ if(ok)return url
+ }
+ return tile(t)
+ })();
+ artCache.set(t.id,work);if(artCache.size>120)artCache.delete(artCache.keys().next().value);return work
+}
+const observer=window.IntersectionObserver?new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);e.target.loadPic()}
+},{rootMargin:'120px'}):null;
+function thumbnail(t){
+ const img=document.createElement('img');img.width=img.height=46;img.alt='';img.className='cover';
+ img.loadPic=()=>resolveArt(t).then(url=>img.src=url);
+ if(observer)observer.observe(img);else img.loadPic();return img
+}
+function lockInfo(){
+ if(!active||!navigator.mediaSession||!window.MediaMetadata)return;
+ const data=tags(active);
+ try{navigator.mediaSession.metadata=new MediaMetadata({...data,album:'Волна',artwork:[artURL.startsWith('data:')?{src:artURL,sizes:'512x512',type:'image/jpeg'}:{src:artURL}]})}catch{}
+}
+function showCover(url){
+ artURL=url;$('#mini').src=url;$('#mini').hidden=false;
+ $('#art').style.backgroundImage='url('+JSON.stringify(url)+')';lockInfo()
+}
+function startCover(t){
+ active=t;const id=++generation;showCover(tile(t));
+ resolveArt(t).then(url=>{if(id===generation)showCover(url)});
+ if($('#words').open)openText()
+}
+async function openText(){
+ if(!active)return;
+ const {artist,title}=tags(active);
+ $('#lookup').value=[artist,title].filter(Boolean).join(' ');
+ if(!$('#words').open)$('#words').showModal();
+ await lyrics()
+}
+async function lyrics(){
+ const term=$('#lookup').value.trim(),key=clean(term),job=++lyricsJob,box=$('#lines');
+ if(!key)return;
+ box.textContent='Ищу текст…';box.scrollTop=0;$('#versions').hidden=true;
+ try{
+ let songs=lrcCache.get(key);
+ if(!songs){
+ const r=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(term),{headers:{'Lrclib-Client':'Volna v2.1 (https://github.com/cmart5561-jpg/volna)'},signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error();
+ songs=(await r.json()).filter(x=>x.plainLyrics||x.syncedLyrics);
+ if(lrcCache.size>=15)lrcCache.clear();lrcCache.set(key,songs)
+ }
+ if(job!==lyricsJob)return;
+ if(!songs.length){box.textContent='Текст не найден. Попробуй оставить только название песни.';return}
+ const versions=$('#versions');
+ versions.replaceChildren(...songs.map((s,i)=>new Option(s.artistName+' — '+s.trackName+' · '+Math.round(s.duration||0)+' с',i)));
+ versions.hidden=false;
+ versions.onchange=()=>{const item=songs[Number(versions.value)||0];box.textContent=item.plainLyrics||item.syncedLyrics.replace(/\[\d+:\d+(?:\.\d+)?\]/g,'');box.scrollTop=0};
+ versions.onchange()
+ }catch{if(job===lyricsJob)box.textContent='Не удалось загрузить текст. Попробуй позже.'}
+}
+$('#findWords').onsubmit=e=>{e.preventDefault();lyrics()};
+$('#lyrics').onclick=()=>{if(active)openText();else $('#error').textContent='Сначала включи трек'};
+$('#closeWords').onclick=()=>{++lyricsJob;$('#words').close()};
+
 function toggle(list,t){
  return list.some(x=>x.id===t.id)?list.filter(x=>x.id!==t.id):[t,...list]
 }
@@ -85,7 +183,7 @@ function play(i){
  $('#art').style.backgroundImage=t.pic?'url('+JSON.stringify(t.pic)+')':'';
  audio.src=t.src;
  audio.play().catch(e=>{if(e.name!=='AbortError')$('#error').textContent='Нажми ▶ или выбери другой трек'});
- if('mediaSession' in navigator && window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:t.artist,artwork:t.pic?[{src:t.pic}]:[]});
+ startCover(t);
 }
 audio.onerror=()=>$('#error').textContent='Источник не отдал аудио. Попробуй другой трек';
 audio.onended=()=>{if(repeat===2)play(pos);else if(repeat||mix||pos+1<queue.length)advance()};
@@ -107,7 +205,7 @@ function render(){
  const ids=lists.find(x=>x.name===group)?.ids;
  const rows=local?select(historyMode?recent:ids?saved.filter(x=>ids.includes(x.id)):saved,q.value):results;
  $('#info').textContent=local?(rows.length?'Треков · '+rows.length:historyMode?'История пуста':'Здесь пока нет треков'):notice||'Audius + Openverse'+(client?' + Jamendo':'');
- const main=$('main');main.replaceChildren();
+ const main=$('main');observer?.disconnect();main.replaceChildren();
  for(const [i,t] of rows.entries()){
  const row=document.createElement('article'),btn=document.createElement('button'),sub=document.createElement('small'),plus=document.createElement('button');
  btn.textContent='▶　'+t.name;sub.textContent=t.artist;btn.append(sub);
@@ -116,7 +214,7 @@ function render(){
  plus.textContent=has?'✓':'+';
  plus.setAttribute('aria-label',(has?'Удалить ':'Добавить ')+t.name);
  plus.onclick=()=>{if(!has||confirm('Убрать из «Моих аудио»?'))save(toggle(saved,t))};
- if(t.pic){const img=document.createElement('img');img.width=img.height=46;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();img.src=t.pic;row.append(img)}
+ btn.className='coverTitle';row.append(thumbnail(t));
  const listBtn=document.createElement('button');listBtn.textContent='☷';listBtn.title='В плейлист';listBtn.onclick=()=>assign(t);
  row.append(btn,listBtn,plus);
  if(t.link){const a=document.createElement('a');a.textContent='↗';a.href=t.link;a.target='_blank';a.rel='noopener noreferrer';row.append(a)};main.append(row)
@@ -129,7 +227,7 @@ q.oninput=()=>{if(local)render()};
 const base='https://api.audius.co/v1/tracks/';
 function normalize(data){
  return data.filter(t=>t.id&&t.title&&!t.is_stream_gated&&t.is_streamable!==false).map(t=>({
- pic:safe(t.artwork?.['480x480']||t.artwork?.['150x150']),id:'au'+t.id,name:t.title,artist:(t.user?.name||'Артист')+' · Audius',src:base+encodeURIComponent(t.id)+'/stream?app_name=VolnaPlayer'
+ pic:artwork(t),id:'au'+t.id,name:t.title,artist:(t.user?.name||'Артист')+' · Audius',src:base+encodeURIComponent(t.id)+'/stream?app_name=VolnaPlayer'
  }))
 }
 
