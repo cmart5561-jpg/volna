@@ -30,13 +30,13 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050
 #lines{white-space:pre-wrap;overflow:auto;line-height:1.6;font-size:19px;overflow-wrap:anywhere;margin:14px 0}
 #closeWords{float:right}dialog header{line-height:44px}
 </style>
-<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.1</small></h1>
+<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.2</small></h1>
 <nav><button id="online">Поиск</button><button id="mine">Мои аудио</button><button id="recent">История</button></nav>
 <section hidden id="lists"><select id="group" aria-label="Плейлисты"></select> <button id="create">+ Плейлист</button> <button id="drop">Удалить</button></section>
 <form id="search"><input type="search" id="query" aria-label="Поиск" placeholder="Трек или исполнитель"><button>Найти</button></form>
 <details id="extra"><summary>Добавить по прямой ссылке</summary>
 <form id="add"><input required id="title" placeholder="Название трека"><input required type="url" id="url" placeholder="https://…/song.mp3"><button>В мои аудио</button></form><p>Дополнительно можно подключить Jamendo. Введи только публичный Client ID. Оставь пустым, чтобы отключить.</p><input id="jam" placeholder="Jamendo Client ID"><button id="apply">OK</button></details>
-<p id="info" role="status"></p><main></main>
+<p id="info" role="status"></p><details id="catalog" hidden><summary>Релизы в Apple Music ↗</summary><p>Внешние ссылки. Для прослушивания может понадобиться подписка. Кнопка «Искать» проверяет песню в каталогах «Волны».</p><section id="releases"></section></details><main></main><button hidden id="moreTracks">Искать ещё</button>
 <dialog id="words"><header><button id="closeWords">Закрыть</button>Текст · <a target="_blank" rel="noopener" href="https://lrclib.net/">LRCLIB</a></header><form id="findWords"><input id="lookup" aria-label="Исполнитель и название"><button>Найти</button></form><select id="versions" aria-label="Версия песни" hidden></select><section id="lines"></section></dialog><footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="lyrics">Текст</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><img id="mini" width="48" height="48" alt="" hidden><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
 <audio controls playsinline></audio><p id="error" role="alert"></p></footer>
 <script>
@@ -146,7 +146,7 @@ async function lyrics(){
  try{
  let songs=lrcCache.get(key);
  if(!songs){
- const r=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(term),{headers:{'Lrclib-Client':'Volna v2.1 (https://github.com/cmart5561-jpg/volna)'},signal:AbortSignal.timeout(12000)});
+ const r=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(term),{headers:{'Lrclib-Client':'Volna v2.2 (https://github.com/cmart5561-jpg/volna)'},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error();
  songs=(await r.json()).filter(x=>x.plainLyrics||x.syncedLyrics);
  if(lrcCache.size>=15)lrcCache.clear();lrcCache.set(key,songs)
@@ -193,7 +193,9 @@ if('mediaSession' in navigator){
  for(const [a,d] of [['nexttrack',1],['previoustrack',-1]])
  try{navigator.mediaSession.setActionHandler(a,()=>d>0?advance():play(pos-1))}catch{}
 }
+let page=0,moreAllowed=false;
 function render(){
+ $('#catalog').hidden=local||!clean(term);$('#moreTracks').hidden=local||!moreAllowed;
  $('#mine').textContent='Мои аудио · '+saved.length;
  $('#mine').className=local?'active':'';
  $('#online').className=local?'':'active';
@@ -235,7 +237,8 @@ function safe(s){return typeof s==='string'&&/^https:\/\//i.test(s)?s:''}
 function clean(s){return s.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 function variations(s){
  const alt=s.replace(/ми[яа]ги|мияджи|miyagy|miyagi/gi,'Miyagi').replace(/макан/gi,'MACAN').replace(/энди панда/gi,'Andy Panda');
- return [...new Set([alt,s])];
+ const extra=/^(schokk|шокк?|shokk|шоккъ)$/i.test(s)?['Schokk','Шокк','Дима Бамберг']:/^баста$/i.test(s)?['Basta']:/^macan$/i.test(s)?['Макан']:/^miyagi$/i.test(alt)?['Мияги']:[];
+ return [...new Map([alt,s,...extra].map(x=>[clean(x),x])).values()];
 }
 function rank(t,terms){
  const artist=clean(t.artist.split(' · ')[0]),title=clean(t.name);
@@ -249,22 +252,57 @@ function ov(d){return d.results.filter(x=>safe(x.url)&&x.category==='music').map
  id:'ov'+x.id,name:x.title||'Без названия',artist:(x.creator||'Автор неизвестен')+' · Openverse · '+[x.license,x.license_version].join(' '),src:x.url,link:safe(x.foreign_landing_url)||safe(x.license_url),pic:safe(x.thumbnail)
 }))}
 function jam(d){if(+d.headers?.code>0)throw Error('Jamendo');return d.results.filter(x=>safe(x.audio)).map(x=>({id:'ja'+x.id,name:x.name,artist:x.artist_name+' · Jamendo',src:x.audio,pic:safe(x.image),link:safe(x.shareurl)}))}
-$('#search').onsubmit=async e=>{
- e.preventDefault();if(local)return render();
- const id=++serial;term=q.value.trim();results=[];notice='';
+
+async function catalog(id,query){
+ const box=$('#releases'),link=document.createElement('a');
+ link.href='https://music.apple.com/us/search?term='+encodeURIComponent(query);link.textContent='Открыть поиск Apple Music ↗';link.target='_blank';link.rel='noopener';
+ box.replaceChildren(link);
+ const seen=new Set();
+ function offer(artist,title,url){
+ const key=clean(artist+' '+title);
+ if(seen.has(key)||!safe(url))return;seen.add(key);
+ const row=document.createElement('article'),a=document.createElement('a'),b=document.createElement('button');
+ a.textContent=artist+' · '+title+' ↗';a.style.flex='1';a.target='_blank';a.rel='noopener';a.href=url;
+ b.textContent='Искать';b.onclick=()=>{q.value=title;$('#catalog').open=false;$('#search').requestSubmit()};
+ row.append(a,b);box.append(row)
+ }
+ if(clean(query)==='schokk'){
+ offer('Schokk','Крик IV','https://music.apple.com/us/song/1783546193');
+ offer('Schokk','Парк Шарлотты','https://music.apple.com/us/song/1783546060')
+ }
+ try{
+ const data=await request('https://itunes.apple.com/search?country=us&media=music&entity=song&limit=100&term='+encodeURIComponent(query));
+ if(id!==serial)return;
+ for(const t of data.results)if(rank({name:t.trackName,artist:t.artistName},[query]))offer(t.artistName,t.trackName,t.trackViewUrl)
+ }catch{}
+}
+async function profiles(data,terms){
+ const matches=data.data.filter(x=>terms.some(k=>[clean(x.name||''),clean(x.handle||'')].includes(clean(k)))).slice(0,3);
+ const batches=await Promise.allSettled(matches.map(x=>request('https://api.audius.co/v1/users/'+encodeURIComponent(x.id)+'/tracks?app_name=VolnaPlayer&limit=100')));
+ return batches.filter(r=>r.status==='fulfilled').flatMap(r=>normalize(r.value.data))
+}
+$('#search').onsubmit=e=>{e.preventDefault();if(local)return render();term=q.value.trim();results=[];page=0;return searchPage()};
+$('#moreTracks').onclick=()=>{page++;return searchPage()};
+async function searchPage(){
+ const id=++serial;notice='';moreAllowed=false;
  if(!clean(term))return render();
  const terms=variations(term),str=encodeURIComponent(terms[0]);
- const jobs=terms.map(k=>['Audius',base+'search?app_name=VolnaPlayer&limit=50&query='+encodeURIComponent(k),d=>normalize(d.data)]);
- jobs.push(['Openverse','https://api.openverse.org/v1/audio/?category=music&page_size=20&q='+str,ov]);
- if(client)jobs.push(['Jamendo','https://api.jamendo.com/v3.0/tracks/?format=json&limit=30&client_id='+encodeURIComponent(client)+'&search='+str,jam]);
- let pending=jobs.length;const errors=new Set(),found=new Map();
+ const jobs=terms.map(k=>['Audius',base+'search?app_name=VolnaPlayer&limit=100&offset='+page*100+'&query='+encodeURIComponent(k),d=>normalize(d.data)]);
+ jobs.push(['Openverse','https://api.openverse.org/v1/audio/?category=music&page_size=20&page='+(page+1)+'&q='+str,ov]);
+ if(!page){
+ const primary=terms.find(x=>clean(x)==='schokk')||terms[0];
+ catalog(id,primary);
+ jobs.push(['Профили Audius','https://api.audius.co/v1/users/search?app_name=VolnaPlayer&limit=10&query='+encodeURIComponent(primary),d=>profiles(d,terms)])
+ }
+ if(client)jobs.push(['Jamendo','https://api.jamendo.com/v3.0/tracks/?format=json&limit=30&offset='+page*30+'&client_id='+encodeURIComponent(client)+'&search='+str,jam]);
+ let pending=jobs.length;const errors=new Set(),found=new Map(results.map(t=>[t.id,t]));let more=false;
  notice='Поиск…';render();
  await Promise.all(jobs.map(async ([name,url,map])=>{
- try{for(const t of map(await request(url))){const score=rank(t,terms);if(score)found.set(t.id,{...t,score})}}
+ try{const data=await request(url);if(data.next||data.data?.length>=100||data.results?.length>=30)more=true;for(const t of await map(data)){const score=rank(t,terms);if(score)found.set(t.id,{...t,score})}}
  catch{errors.add(name)}
  if(id!==serial)return;
  results=[...found.values()].sort((a,b)=>b.score-a.score);
- notice=(--pending?'Ищу… ':results.length?'Найдено · '+results.length:'Совпадений нет')+(terms.length>1?' · также '+terms[0]:'')+(errors.size?' · Ошибка запроса: '+[...errors].join(', '):'');
+ if(pending===1)moreAllowed=more;notice=(--pending?'Ищу… ':results.length?'В плеере · '+results.length:'Совпадений нет')+(terms.length>1?' · также '+terms[0]:'')+(errors.size?' · Ошибка запроса: '+[...errors].join(', '):'');
  render()
  }))
 };
