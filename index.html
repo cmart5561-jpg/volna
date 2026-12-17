@@ -30,7 +30,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050
 #lines{white-space:pre-wrap;overflow:auto;line-height:1.6;font-size:19px;overflow-wrap:anywhere;margin:14px 0}
 #closeWords{float:right}dialog header{line-height:44px}
 </style>
-<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.4</small></h1>
+<b>▥　ВОЛНА</b><h1>Твоя музыка <small>ВОЛНА 2.5</small></h1>
 <nav><button id="online">Поиск</button><button id="mine">Мои аудио</button><button id="recent">История</button></nav>
 <section hidden id="lists"><select id="group" aria-label="Плейлисты"></select> <button id="create">+ Плейлист</button> <button id="drop">Удалить</button></section>
 <details id="vkBox"><summary>Импорт из ВК</summary>
@@ -47,8 +47,13 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#050
 <form id="search"><input type="search" id="query" aria-label="Поиск" placeholder="Трек или исполнитель"><button>Найти</button></form>
 <details id="extra"><summary>Добавить по прямой ссылке</summary>
 <form id="add"><input required id="title" placeholder="Название трека"><input required type="url" id="url" placeholder="https://…/song.mp3"><button>В мои аудио</button></form><p>Дополнительно можно подключить Jamendo. Введи только публичный Client ID. Оставь пустым, чтобы отключить.</p><input id="jam" placeholder="Jamendo Client ID"><button id="apply">OK</button></details>
-<p id="info" role="status"></p><details id="catalog" hidden><summary>Релизы в Apple Music ↗</summary><p>Внешние ссылки. Для прослушивания может понадобиться подписка. Кнопка «Искать» проверяет песню в каталогах «Волны».</p><section id="releases"></section></details><main></main><button hidden id="moreTracks">Искать ещё</button>
-<dialog id="words"><header><button id="closeWords">Закрыть</button>Текст · <a target="_blank" rel="noopener" href="https://lrclib.net/">LRCLIB</a></header><form id="findWords"><input id="lookup" aria-label="Исполнитель и название"><button>Найти</button></form><select id="versions" aria-label="Версия песни" hidden></select><section id="lines"></section></dialog><dialog id="video"><button id="dismiss">Закрыть</button><p id="caption"></p><section id="screen"></section><a target="_blank" rel="noopener" id="watch">Открыть на YouTube ↗</a></dialog><footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="lyrics">Текст</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><img id="mini" width="48" height="48" alt="" hidden><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
+<p id="info" role="status"></p><details id="genius" hidden open><summary>Песни и тексты · Genius</summary>
+<p id="gStatus" role="status"></p><a id="gSite" target="_blank" rel="noopener noreferrer">Открыть поиск Genius ↗</a>
+<p>▶ — найден источник. 🔎 — можно сохранить название или нажать на него для поиска аудио. ↗ — открыть Genius.</p>
+<section id="gRows" style="max-height:34dvh;overflow:auto"></section>
+<details><summary>Загрузить результаты Genius вручную</summary><p>Если браузер не получил каталог, открой <a id="gData" target="_blank" rel="noopener noreferrer">данные поиска</a> и сохрани ответ JSON в «Файлы». Выбери его ниже.</p><input type="file" id="gFile" accept=".json,application/json" style="width:100%"></details></details>
+<details id="catalog" hidden><summary>Релизы в Apple Music ↗</summary><p>Внешние ссылки. Для прослушивания может понадобиться подписка. Кнопка «Искать» проверяет песню в каталогах «Волны».</p><section id="releases"></section></details><main></main><button hidden id="moreTracks">Искать ещё</button>
+<dialog id="words"><header><button id="closeWords">Закрыть</button>Текст · <a target="_blank" rel="noopener" href="https://lrclib.net/">LRCLIB</a> · <a id="gLyrics" target="_blank" rel="noopener noreferrer">Genius ↗</a></header><form id="findWords"><input id="lookup" aria-label="Исполнитель и название"><button>Найти</button></form><select id="versions" aria-label="Версия песни" hidden></select><section id="lines"></section></dialog><dialog id="video"><button id="dismiss">Закрыть</button><p id="caption"></p><section id="screen"></section><a target="_blank" rel="noopener" id="watch">Открыть на YouTube ↗</a></dialog><footer><section id="art"></section><div><button id="expand">Развернуть</button><button id="lyrics">Текст</button><button id="mix">Перемешать</button><button id="loop">↻</button></div><div><img id="mini" width="48" height="48" alt="" hidden><span id="current">Выбери трек</span><button aria-label="Назад" id="prev">❮</button><button aria-label="Далее" id="next">❯</button></div>
 <audio controls playsinline></audio><p id="error" role="alert"></p></footer>
 <script>
 'use strict';
@@ -151,7 +156,7 @@ async function openText(){
  await lyrics()
 }
 async function lyrics(){
- const term=$('#lookup').value.trim(),key=clean(term),job=++lyricsJob,box=$('#lines');
+ const term=$('#lookup').value.trim(),key=clean(term),job=++lyricsJob,box=$('#lines');$('#gLyrics').href=geniusLink(term);
  if(!key)return;
  box.textContent='Ищу текст…';box.scrollTop=0;$('#versions').hidden=true;
  try{
@@ -302,7 +307,7 @@ if(location.hash==='#vk'){
 }
 
 function render(){
- $('#catalog').hidden=local||!clean(term);$('#moreTracks').hidden=local||!moreAllowed;
+ $('#genius').hidden=local||!clean(term);$('#catalog').hidden=local||!clean(term);$('#moreTracks').hidden=local||!moreAllowed;
  $('#mine').textContent='Мои аудио · '+saved.length;
  $('#mine').className=local?'active':'';
  $('#online').className=local?'':'active';
@@ -360,6 +365,95 @@ function ov(d){return d.results.filter(x=>safe(x.url)&&x.category==='music').map
 }))}
 function jam(d){if(+d.headers?.code>0)throw Error('Jamendo');return d.results.filter(x=>safe(x.audio)).map(x=>({id:'ja'+x.id,name:x.name,artist:x.artist_name+' · Jamendo',src:x.audio,pic:safe(x.image),link:safe(x.shareurl)}))}
 
+
+let discovery=0;
+const geniusLink=s=>'https://genius.com/search?q='+encodeURIComponent(s);
+function trustedURL(s,art=false){
+ try{const u=new URL(s);return u.protocol==='https:'&&(art?['images.genius.com','t2.genius.com','images.rapgenius.com']:['genius.com','www.genius.com']).includes(u.hostname)?u.href:''}catch{return ''}
+}
+function geniusSongs(d){
+ const v=d?.response||d;
+ const hits=v?.hits||v?.sections?.flatMap(x=>x.hits||[])||[];
+ return hits.map(x=>x.result||x).filter(x=>x?.title&&x.primary_artist?.name).map(x=>({
+ name:x.title,artist:x.primary_artist.name,album:x.album?.name||'',pic:trustedURL(x.song_art_image_url||x.header_image_url,true),link:trustedURL(x.url),source:'Genius'
+ }))
+}
+function equalSong(x,y){
+ const a=tags(y),n=clean(x.name),p=clean(x.artist);
+ return !!p&&!!n&&((clean(a.title)===n&&clean(a.artist)===p)||(clean(y.name)===n&&clean(y.artist.split(' · ')[0])===p))
+}
+function newSong(t){
+ return {id:'meta:'+identity(t),artist:t.artist,name:t.name,album:t.album,pic:t.pic,link:t.link||geniusLink(t.artist+' '+t.name),vk:true}
+}
+async function discover(query,file){
+ const job=++discovery,box=$('#gRows'),status=$('#gStatus'),enc=encodeURIComponent(query);
+ $('#gSite').href=geniusLink(query);
+ const endpoint='https://genius.com/api/search/song?per_page=20&q='+enc;
+ $('#gData').href=endpoint;
+ box.replaceChildren();status.textContent='Ищу песни…';
+ let songs=[],fallback=false;
+ try{songs=geniusSongs(file||await request(endpoint))}catch{}
+ if(job!==discovery)return;
+ if(!songs.length&&!file){
+ fallback=true;
+ try{
+ const r=await fetch('https://lrclib.net/api/search?q='+enc,{headers:{'Lrclib-Client':'Volna v2.5 (https://github.com/cmart5561-jpg/volna)'},signal:AbortSignal.timeout(10000)});
+ if(r.ok)songs=(await r.json()).filter(x=>x.trackName&&x.artistName).map(x=>({name:x.trackName,artist:x.artistName,album:x.albumName||'',source:'LRCLIB',pic:'',link:''}))
+ }catch{}
+ }
+ if(job!==discovery)return;
+ const seen=new Set();
+ songs=songs.filter(t=>{const k=identity(t);if(seen.has(k))return false;seen.add(k);return true}).slice(0,20);
+ status.textContent=(fallback?'Genius не вернул данные. Резервный поиск LRCLIB · ':'Genius · ')+songs.length;
+ if(!songs.length){status.textContent+=file?' · Проверь формат файла':' · Открой поиск на Genius по ссылке ниже';return}
+ const items=songs.map(t=>{
+ const row=document.createElement('article'),label=document.createElement('button'),sub=document.createElement('small'),add=document.createElement('button'),link=document.createElement('a');
+ const meta=newSong(t);let chosen=meta;
+ label.className='coverTitle';label.textContent=t.name;label.append(sub);
+ link.href=meta.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='↗';link.title='На Genius';
+ row.append(thumbnail(meta),label,add,link);box.append(row);
+ function draw(state){
+ sub.textContent=[t.artist,t.album,state].filter(Boolean).join(' · ');
+ add.textContent=saved.some(x=>x.id===chosen.id||equalSong(t,x))?'✓':'+';
+ add.title=chosen.vk?'Сохранить название':'Добавить в мои аудио'
+ }
+ function use(found){
+ if(found){chosen={...found,pic:found.pic||t.pic,link:found.link||meta.link};draw(found.yt?'▶ YouTube':'▶ Аудио')}
+ else draw('🔎 Только название')
+ }
+ label.onclick=()=>{if(chosen.yt)return showVideo(chosen);if(chosen.src){queue=[chosen];play(0);return}
+ q.value=t.name;$('#search').requestSubmit()};
+ add.onclick=()=>{
+ const present=saved.find(x=>x.id===chosen.id||equalSong(t,x));
+ if(present&&(!present.vk||chosen.vk))return;
+ if(save([chosen,...saved.filter(x=>x!==present)]))add.textContent='✓'
+ };
+ draw('Проверяю запись…');
+ return async()=>{
+ const match=()=>[...saved,...results,...videos].find(x=>!x.vk&&equalSong(t,x));
+ const cached=match();if(cached)return use(cached);
+ const k=encodeURIComponent(t.artist+' '+t.name);
+ try{
+ const data=await request(base+'search?app_name=VolnaPlayer&limit=10&query='+k);
+ if(job!==discovery)return;
+ const hit=normalize(data.data).find(x=>equalSong(t,x))||match();
+ if(hit)return use(hit)
+ }catch{}
+ if(job!==discovery)return;
+ use(match())
+ }
+ });
+ let offset=0;
+ async function worker(){while(job===discovery&&offset<items.length){await items[offset++]();if(offset<items.length)await new Promise(r=>setTimeout(r,500))}}
+ await Promise.all([worker(),worker()])
+}
+$('#gFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>3000000)throw Error();await discover(term,JSON.parse(await f.text()))}
+ catch{$('#gStatus').textContent='Нужен файл JSON с результатами Genius до 3 МБ.'}
+ e.target.value=''
+};
+
 async function catalog(id,query){
  const box=$('#releases'),link=document.createElement('a');
  link.href='https://music.apple.com/us/search?term='+encodeURIComponent(query);link.textContent='Открыть поиск Apple Music ↗';link.target='_blank';link.rel='noopener';
@@ -388,7 +482,7 @@ async function profiles(data,terms){
  const batches=await Promise.allSettled(matches.map(x=>request('https://api.audius.co/v1/users/'+encodeURIComponent(x.id)+'/tracks?app_name=VolnaPlayer&limit=100')));
  return batches.filter(r=>r.status==='fulfilled').flatMap(r=>normalize(r.value.data))
 }
-$('#search').onsubmit=e=>{e.preventDefault();if(local)return render();term=q.value.trim();results=[];page=0;return searchPage()};
+$('#search').onsubmit=e=>{e.preventDefault();if(local)return render();++discovery;term=q.value.trim();results=[];page=0;return searchPage()};
 $('#moreTracks').onclick=()=>{page++;return searchPage()};
 async function searchPage(){
  const id=++serial;notice='';moreAllowed=false;
@@ -399,7 +493,7 @@ async function searchPage(){
  jobs.push(['Openverse','https://api.openverse.org/v1/audio/?category=music&page_size=20&page='+(page+1)+'&q='+str,ov]);
  if(!page){
  const primary=terms.find(x=>clean(x)==='schokk')||terms[0];
- catalog(id,primary);
+ catalog(id,primary);discover(primary);
  jobs.push(['Профили Audius','https://api.audius.co/v1/users/search?app_name=VolnaPlayer&limit=10&query='+encodeURIComponent(primary),d=>profiles(d,terms)])
  }
  if(client)jobs.push(['Jamendo','https://api.jamendo.com/v3.0/tracks/?format=json&limit=30&offset='+page*30+'&client_id='+encodeURIComponent(client)+'&search='+str,jam]);
